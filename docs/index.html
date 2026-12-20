@@ -735,6 +735,22 @@ function buildQuestions(items, defs, stats, seed, opts) {
 
   const detCounts = determinerCounts(items);
   const kwPool = [...stats.tf.keys()].filter((w) => isKeyword(w) && detCounts.has(w));
+  const pageTerms = new Map();
+  for (const it of items) {
+    if (it.heading) continue;
+    if (!pageTerms.has(it.page)) pageTerms.set(it.page, new Set());
+    const set = pageTerms.get(it.page);
+    for (const w of tokens(it.text)) set.add(w.toLowerCase());
+  }
+  const pickDistractors = (page, target, text, r, n) => {
+    const same = kwPool.filter((w) => pageTerms.get(page) && pageTerms.get(page).has(w));
+    const tries = [same, kwPool];
+    for (const pool of tries) {
+      const list = shuffle(pool.filter((w) => w !== target.toLowerCase() && isAr(w) === isAr(target) && !text.toLowerCase().includes(w) && !VERB_TERM.test(w) && !/(er|ir|ant|é|ée|és|ées)$/.test(w)), r).slice(0, n);
+      if (list.length === n) return list;
+    }
+    return [];
+  };
   let n = 0;
   for (const it of pool.sort((a, b) => b.score - a.score).slice(0, 120)) {
     if (out.length >= cap) break;
@@ -742,7 +758,7 @@ function buildQuestions(items, defs, stats, seed, opts) {
     if (kws.length < 3) continue;
     const target = kws.slice().sort((a, b) => (stats.idf(b) - stats.idf(a)) || b.length - a.length)[0];
     const ar = isAr(it.text);
-    const distract = shuffle(kwPool.filter((w) => w !== target.toLowerCase() && sameLang(w, target) && !it.text.toLowerCase().includes(w) && !VERB_TERM.test(w) && !/(er|ir|ant|é|ée|és|ées)$/.test(w)), r).slice(0, 3);
+    const distract = pickDistractors(it.page, target, it.text, r, 3);
     if (distract.length < 3) continue;
     n++;
     if (n % 4 === 0) {
